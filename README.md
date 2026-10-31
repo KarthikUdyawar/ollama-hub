@@ -9,22 +9,43 @@ Requires Docker and the NVIDIA Container Toolkit (`docker run --rm --gpus all ub
 
 ```bash
 cp .env.example .env
-docker compose up -d --build
-docker compose logs -f ollama      # watch the model pulls, wait for "[entrypoint] ready"
+make up                  # or: docker compose up -d --build
+make logs                # watch model pulls, wait for "[entrypoint] ready"
 ```
 
 Check:
 
 ```bash
-curl http://localhost:11434/api/tags
-docker exec ollama ollama ps       # PROCESSOR column should say 100% GPU
+make tags                # curl http://localhost:11434/api/tags
+make ps                  # PROCESSOR column should say 100% GPU
 ```
+
+## Makefile targets
+
+| Target                 | Description                                            |
+| ---------------------- | ------------------------------------------------------ |
+| `make` / `make help`   | List all targets                                       |
+| `make up`              | Build (if needed) and start in background              |
+| `make build`           | Build the image only                                   |
+| `make down`            | Stop and remove containers (keeps volume)              |
+| `make stop`            | Stop containers without removing                       |
+| `make start`           | Start existing containers                              |
+| `make restart`         | Restart ollama (re-runs entrypoint / model pulls)      |
+| `make logs`            | Follow ollama logs                                     |
+| `make status`          | Show compose status                                    |
+| `make tags`            | List models via the API                                |
+| `make ps`              | Show running models (`ollama ps`)                      |
+| `make pull`            | Restart so entrypoint re-checks / pulls models.txt     |
+| `make models`          | Print `models.txt`                                     |
+| `make shell`           | Interactive shell in the running container             |
+| `make clean`           | Stop + remove containers, networks, **and** the volume |
+| `make firewall-status` | Show `DOCKER-USER` iptables rules                      |
 
 ## Models
 
-Edit `models.txt`, then `docker compose restart ollama`.
+Edit `models.txt`, then `make restart`.
 
-```
+```text
 # <model> [gpu]
 qwen2.5:3b gpu      # also creates qwen2.5:3b-gpu (num_gpu 99, forces full GPU offload)
 llama3.2:3b
@@ -61,7 +82,7 @@ UNIT
 
 sudo systemctl daemon-reload
 sudo systemctl enable --now ollama-firewall.service
-sudo iptables -L DOCKER-USER -n -v --line-numbers
+make firewall-status     # or: sudo iptables -L DOCKER-USER -n -v --line-numbers
 ```
 
 Do not add this rule on the client machine: it would block that machine's own containers.
@@ -97,6 +118,7 @@ networks:
 ## Notes
 
 - With 4 GB VRAM (desktop uses ~0.8 GB), stick to ~3B models at Q4. Larger ones spill to CPU and get slow.
-- `OLLAMA_KEEP_ALIVE=-1` keeps a model loaded, which holds ~3.2 GB of VRAM. Run `docker compose stop` before gaming.
+- `OLLAMA_KEEP_ALIVE=-1` keeps a model loaded, which holds ~3.2 GB of VRAM. Run `make stop` (or `docker compose stop`) before gaming.
 - Use one 3B model at a time; two will not fit fully in 4 GB.
+- `OLLAMA_CONTEXT_LENGTH` (default 12288 here) matters: Ollama silently truncates prompts that exceed roughly half the context window. openGym's Coach sends a ~5.7k-token prompt, so the 4096 default truncated it and the model ran away. Check `make logs | grep truncating` (or `docker compose logs ollama | grep truncating`).
 - Ollama has no auth. Do not expose it beyond your LAN.
